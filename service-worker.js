@@ -1,4 +1,4 @@
-const CACHE_NAME = 'argus-tracker-v27';
+const CACHE_NAME = 'argus-tracker-v28';
 const ASSETS = [
   './',
   './index.html',
