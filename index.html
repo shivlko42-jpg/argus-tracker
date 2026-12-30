@@ -4154,11 +4154,12 @@ function DeptTab({ onMachineForm, setPayments, machines, payments, challans, vis
     const [search, setSearch] = useState('');
     const [sort, setSort] = useState('outstanding');
     const [open, setOpen] = useState(null);
-    const [limit, setLimit] = useState(30);
+    const [limit, setLimit] = useState(1000);
+    const [showAll, setShowAll] = useState(false);
     const ps = useMemo(() => buildPSItems({ stats, tasks, challans, holidays }), [stats, tasks, challans, holidays]);
     const list = useMemo(() => {
         const s = search.trim().toLowerCase();
-        let arr = stats.list.filter(d => d.machines.some(m => normStatus(m.status) === 'ACTIVE') || d.outstanding > 0);
+        let arr = showAll ? stats.list.slice() : stats.list.filter(d => d.machines.some(m => normStatus(m.status) === 'ACTIVE') || d.outstanding > 0);
         if (s)
             arr = arr.filter(d => d.party.toLowerCase().includes(s) || d.place.toLowerCase().includes(s) || d.machines.some(m => (m.machineNo || '').toLowerCase().includes(s)));
         const cmp = {
@@ -4168,7 +4169,7 @@ function DeptTab({ onMachineForm, setPayments, machines, payments, challans, vis
             name: (a, b) => a.party.localeCompare(b.party),
         }[sort];
         return arr.sort(cmp);
-    }, [stats, search, sort]);
+    }, [stats, search, sort, showAll]);
     const openDept = open ? stats.list.find(d => d.key === open) : null;
     const totalOut = payments.reduce((s, p) => s + (Number(p.invoiceAmount || 0) - Number(p.receivedAmount || 0)), 0);
     return (React.createElement("div", { className: "p-4 space-y-3" },
@@ -4185,46 +4186,53 @@ function DeptTab({ onMachineForm, setPayments, machines, payments, challans, vis
             ps.length === 0 ? React.createElement("p", { className: "text-xs text-slate-500" }, "Sab theek hai \u2014 aaj koi zaroori kaam baaki nahi. \uD83D\uDC4D") : (React.createElement("div", { className: "space-y-1.5" }, ps.map((it, i) => (React.createElement("button", { key: i, onClick: () => it.dept && setOpen(it.dept.key), className: "w-full text-left flex items-start gap-2 text-xs text-slate-700 bg-slate-50 rounded-lg px-2.5 py-2" },
                 React.createElement("span", null, it.icon),
                 React.createElement("span", { className: "flex-1" }, it.text))))))),
-        React.createElement("input", { className: inputCls, value: search, onChange: e => { setSearch(e.target.value); setLimit(30); }, placeholder: "\uD83D\uDD0D Department ya PH no. dhundein" }),
-        React.createElement("div", { className: "flex gap-1.5 overflow-x-auto" }, [['outstanding', 'Outstanding'], ['visit', 'Visit purana'], ['amc', 'AMC jaldi'], ['name', 'A-Z']].map(([id, lb]) => (React.createElement("button", { key: id, onClick: () => setSort(id), className: `px-3 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${sort === id ? 'bg-teal-700 text-white border-transparent' : 'bg-white text-slate-600 border-slate-300'}` }, lb)))),
+        React.createElement("input", { className: inputCls, value: search, onChange: e => setSearch(e.target.value), placeholder: "\uD83D\uDD0D Department ya PH no. dhundein" }),
+        React.createElement("div", { className: "flex gap-1.5 overflow-x-auto" },
+            [['outstanding', 'Outstanding'], ['name', 'Party-wise A-Z'], ['visit', 'Visit purana'], ['amc', 'AMC jaldi']].map(([id, lb]) => (React.createElement("button", { key: id, onClick: () => setSort(id), className: `px-3 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${sort === id ? 'bg-teal-700 text-white border-transparent' : 'bg-white text-slate-600 border-slate-300'}` }, lb))),
+            React.createElement("button", { onClick: () => setShowAll(!showAll), className: `px-3 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${showAll ? 'bg-slate-800 text-white border-transparent' : 'bg-white text-slate-600 border-slate-300'}` }, showAll ? '✔ Inactive bhi' : 'Inactive bhi?')),
+        React.createElement("p", { className: "text-[11px] text-slate-500 px-1" },
+            list.length,
+            " department \u00B7 ",
+            list.reduce((n, d) => n + d.machines.length, 0),
+            " machine \u00B7 Outstanding ",
+            fmtINR(list.reduce((n, d) => n + d.outstanding, 0))),
         React.createElement("div", { className: "space-y-2" },
-            list.slice(0, limit).map(d => {
+            list.slice(0, limit).map((d, idx) => {
                 const since = daysSinceISO(d.lastVisit);
-                return (React.createElement("button", { key: d.key, onClick: () => setOpen(d.key), className: "w-full text-left bg-white border border-slate-200 rounded-xl p-3" },
-                    React.createElement("div", { className: "flex items-start justify-between gap-2" },
-                        React.createElement("div", { className: "min-w-0" },
-                            React.createElement("p", { className: "text-sm font-bold text-slate-800 truncate" }, d.party),
-                            React.createElement("p", { className: "text-[11px] text-teal-700 font-medium" },
-                                d.place || 'Main',
-                                " \u00B7 ",
-                                d.machines.length,
-                                " machine")),
-                        d.outstanding > 0 && React.createElement("span", { className: "text-xs font-bold text-red-600 shrink-0" }, fmtINR(d.outstanding))),
-                    React.createElement("div", { className: "flex flex-wrap gap-1.5 mt-1.5" },
-                        React.createElement("span", { className: "text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded" }, since === null ? 'Visit: nahi' : since === 0 ? 'Visit: aaj' : `Visit: ${since} din pehle`),
-                        d.pendingChallans > 0 && React.createElement("span", { className: "text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded" },
-                            d.pendingChallans,
-                            " challan pending"),
-                        d.nearestAmc !== null && React.createElement("span", { className: `text-[10px] px-1.5 py-0.5 rounded ${d.nearestAmc < 0 ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}` },
-                            "AMC ",
-                            d.nearestAmc < 0 ? 'khatam' : d.nearestAmc + ' din'))));
+                const newParty = sort === 'name' && (idx === 0 || normKey(list[idx - 1].party) !== normKey(d.party));
+                return (React.createElement(React.Fragment, { key: d.key },
+                    newParty && React.createElement("p", { className: "text-[11px] font-bold text-teal-800 uppercase tracking-wide pt-2 px-1" }, d.party),
+                    React.createElement("button", { onClick: () => setOpen(d.key), className: "w-full text-left bg-white border border-slate-200 rounded-xl p-3" },
+                        React.createElement("div", { className: "flex items-start justify-between gap-2" },
+                            React.createElement("div", { className: "min-w-0" },
+                                React.createElement("p", { className: "text-sm font-bold text-slate-800 truncate" }, d.party),
+                                React.createElement("p", { className: "text-[11px] text-teal-700 font-medium" },
+                                    d.place || 'Main',
+                                    " \u00B7 ",
+                                    d.machines.length,
+                                    " machine")),
+                            d.outstanding > 0 && React.createElement("span", { className: "text-xs font-bold text-red-600 shrink-0" }, fmtINR(d.outstanding))),
+                        React.createElement("div", { className: "flex flex-wrap gap-1.5 mt-1.5" },
+                            React.createElement("span", { className: "text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded" }, since === null ? 'Visit: nahi' : since === 0 ? 'Visit: aaj' : `Visit: ${since} din pehle`),
+                            d.pendingChallans > 0 && React.createElement("span", { className: "text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded" },
+                                d.pendingChallans,
+                                " challan pending"),
+                            d.nearestAmc !== null && React.createElement("span", { className: `text-[10px] px-1.5 py-0.5 rounded ${d.nearestAmc < 0 ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}` },
+                                "AMC ",
+                                d.nearestAmc < 0 ? 'khatam' : d.nearestAmc + ' din')))));
             }),
-            list.length === 0 && React.createElement("p", { className: "text-sm text-slate-400 text-center py-6" }, "Koi department nahi mila."),
-            list.length > limit && React.createElement("button", { onClick: () => setLimit(limit + 30), className: "w-full text-sm text-teal-700 font-semibold py-2" },
-                "Aur dikhayein (",
-                list.length - limit,
-                ")")),
+            list.length === 0 && React.createElement("p", { className: "text-sm text-slate-400 text-center py-6" }, "Koi department nahi mila.")),
         openDept && (React.createElement(DeptDetailModal, { onMachineForm: (v) => { setOpen(null); onMachineForm(v); }, dept: openDept, setPayments: setPayments, payments: payments, challans: challans, visits: visits, quotations: quotations, dailyLogs: dailyLogs, stats: stats, onQuick: (kind) => { const d = openDept; setOpen(null); onQuick({ kind, dept: d }); }, onClose: () => setOpen(null), goTo: goTo }))));
 }
 function DeptDetailModal({ onMachineForm, dept, setPayments, payments, challans, visits, quotations, dailyLogs, stats, onQuick, onClose, goTo }) {
     const belongs = (rec) => stats.resolveKey(rec) === dept.key;
-    const pays = payments.filter(belongs).slice(0, 5);
+    const pays = payments.filter(belongs);
     // Is party ki wo entries jo kisi department se juddi nahi (party ke kai department hain) — ek tap me yahan jodein
     const loose = payments.filter(p => normKey(p.party) === normKey(dept.party) && stats.resolveKey(p) === null && (Number(p.invoiceAmount || 0) - Number(p.receivedAmount || 0)) !== 0);
     const attach = (id) => setPayments(prev => prev.map(p => p.id === id ? { ...p, place: dept.place } : p));
-    const chs = challans.filter(belongs).slice(0, 5);
-    const vis = visits.filter(v => normKey(v.party) === normKey(dept.party) && (!v.place || normKey(v.place) === normKey(dept.place))).slice(0, 5);
-    const quotes = quotations.filter(q => normKey(q.party) === normKey(dept.party) && (!q.department || normKey(q.department) === normKey(dept.place))).slice(0, 4);
+    const chs = challans.filter(belongs);
+    const vis = visits.filter(v => normKey(v.party) === normKey(dept.party) && (!v.place || normKey(v.place) === normKey(dept.place)));
+    const quotes = quotations.filter(q => normKey(q.party) === normKey(dept.party) && (!q.department || normKey(q.department) === normKey(dept.place)));
     return (React.createElement(Modal, { title: dept.place || dept.party, onClose: onClose },
         React.createElement("p", { className: "text-xs text-slate-500 -mt-1 mb-2" }, dept.party),
         React.createElement("div", { className: "grid grid-cols-3 gap-2 mb-3" },
@@ -4253,27 +4261,38 @@ function DeptDetailModal({ onMachineForm, dept, setPayments, payments, challans,
                 dept.machines.length,
                 ")"),
             React.createElement("button", { onClick: () => onMachineForm({ defaults: { party: dept.party, place: dept.place, city: (dept.machines[0] && dept.machines[0].city) || '', contact: (dept.machines[0] && dept.machines[0].contact) || '' } }), className: "text-[11px] font-semibold text-teal-700" }, "\u2795 Nayi machine")),
-        React.createElement("div", { className: "space-y-1 mb-3" },
-            dept.machines.slice(0, 12).map(m => {
-                const days = daysUntil(m.amcTo);
-                return (React.createElement("div", { key: m.id || m.machineNo, className: "flex items-center justify-between text-xs bg-slate-50 rounded-lg px-2.5 py-1.5" },
-                    React.createElement("span", { className: "font-semibold text-slate-800" },
+        React.createElement("div", { className: "space-y-1 mb-3" }, dept.machines.map(m => {
+            const days = daysUntil(m.amcTo);
+            return (React.createElement("div", { key: m.id || m.machineNo, className: "text-xs bg-slate-50 rounded-lg px-2.5 py-2" },
+                React.createElement("div", { className: "flex items-center justify-between" },
+                    React.createElement("span", { className: "font-bold text-slate-800" },
                         m.machineNo,
                         " ",
                         React.createElement("span", { className: "font-normal text-slate-500" },
                             "\u00B7 ",
                             m.model)),
-                    React.createElement("span", { className: "flex items-center gap-2" },
-                        React.createElement("span", { className: days !== null && days < 0 ? 'text-red-600' : 'text-slate-500' }, days === null ? '—' : days < 0 ? 'AMC khatam' : days + ' din'),
-                        React.createElement("button", { onClick: (ev) => { ev.stopPropagation(); onMachineForm({ machine: m }); }, className: "text-teal-700 font-semibold" }, "\u270F\uFE0F Edit"))));
-            }),
-            dept.machines.length > 12 && React.createElement("p", { className: "text-[11px] text-slate-400 px-1" },
-                "+",
-                dept.machines.length - 12,
-                " aur machine")),
+                    React.createElement("button", { onClick: (ev) => { ev.stopPropagation(); onMachineForm({ machine: m }); }, className: "text-teal-700 font-semibold" }, "\u270F\uFE0F Edit")),
+                React.createElement("p", { className: "text-[11px] text-slate-600 mt-0.5" },
+                    STATUS_LABELS[normStatus(m.status)] || m.status || '—',
+                    " \u00B7 ",
+                    m.contType ? (m.contType.toUpperCase() === 'W' ? 'Warranty' : m.contType) : 'Contract —',
+                    m.city ? ' · ' + m.city : ''),
+                React.createElement("p", { className: `text-[11px] mt-0.5 ${days !== null && days < 0 ? 'text-red-600' : 'text-slate-600'}` },
+                    "AMC: ",
+                    m.amcFrom || '—',
+                    " se ",
+                    m.amcTo || '—',
+                    " ",
+                    days === null ? '' : days < 0 ? '(khatam)' : `(${days} din baaki)`),
+                m.contact && React.createElement("p", { className: "text-[11px] mt-0.5" },
+                    React.createElement("a", { href: 'tel:' + String(m.contact).split(/[,/]/)[0].trim(), className: "text-teal-700 font-semibold" },
+                        "\uD83D\uDCDE ",
+                        m.contact))));
+        })),
         [['💰 Payment', pays.map(p => `${formatDateDMY(p.date)} · ${Number(p.invoiceAmount) ? 'Bill ' + fmtINR(p.invoiceAmount) : ''}${Number(p.receivedAmount) ? ' Mila ' + fmtINR(p.receivedAmount) : ''}`)],
             ['📦 Challan', chs.map(c => `${formatDateDMY(c.date)} · ${c.challanNo || ''} · ${c.status === 'Billed' ? 'Billed' : 'Pending'}`)],
             ['🚶 Visit', vis.map(v => formatDateDMY(v.date))],
+            ['📝 Log / Notes', (dailyLogs || []).filter(l => (l.note || '').toLowerCase().includes(normKey(dept.party)) && (!dept.place || (l.note || '').toLowerCase().includes(normKey(dept.place)))).slice(0, 15).map(l => `${formatDateDMY(l.date)} · ${l.note}`)],
             ['📄 Quotation', quotes.map(q => `${formatDateDMY(q.date)} · ${q.quotNo || ''} · ${fmtINR(quoteTotalOf(q))}`)]].map(([title, rows]) => rows.length > 0 && (React.createElement("div", { key: title, className: "mb-2" },
             React.createElement("p", { className: "text-xs font-bold text-slate-700 mb-0.5" }, title),
             rows.map((r, i) => React.createElement("p", { key: i, className: "text-[11px] text-slate-600 px-1" },
