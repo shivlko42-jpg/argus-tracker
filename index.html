@@ -370,6 +370,7 @@ function App() {
     const [tab, setTab] = useState('dept');
     const [quick, setQuick] = useState(null);
     const [showReport, setShowReport] = useState(false);
+    const [machineForm, setMachineForm] = useState(null); // { machine } edit ya { defaults } naya
     const [machinesView, setMachinesView] = useState('list');
     const [jumpToParty, setJumpToParty] = useState(null);
     const [showBackup, setShowBackup] = useState(false);
@@ -558,6 +559,32 @@ function App() {
         setMachineSales(prev => prev.map(s => matches(s.party) ? { ...s, party: newName } : s));
         setVisits(prev => prev.map(v => matches(v.party) ? { ...v, party: newName } : v));
     };
+    // 🖨️ Machine add/edit — ek jagah se: machine, AMC history, payments, challan, daily log sab sync
+    const saveMachineEntry = (data) => {
+        const t = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+        const clean = { ...data, machineNo: (data.machineNo || '').trim(), party: (data.party || '').trim(), place: (data.place || '').trim() };
+        const editing = machineForm && machineForm.machine;
+        if (editing) {
+            const before = machineForm.machine;
+            setMachines(prev => prev.map(m => m.id === before.id ? { ...m, ...clean } : m));
+            if (before.amcFrom !== clean.amcFrom || before.amcTo !== clean.amcTo) {
+                setAmcHistory(prev => [{ id: uid(), machineNo: before.machineNo, oldFrom: before.amcFrom, oldTo: before.amcTo, newFrom: clean.amcFrom, newTo: clean.amcTo, changedDate: todayISO() }, ...prev]);
+            }
+            const oldNo = normKey(before.machineNo);
+            const changed = normKey(before.party) !== normKey(clean.party) || cleanPlace(before.place) !== cleanPlace(clean.place) || oldNo !== normKey(clean.machineNo);
+            if (changed && oldNo) {
+                const fix = (r) => normKey(r.machineNo) === oldNo ? { ...r, machineNo: clean.machineNo, party: clean.party, place: clean.place } : r;
+                setPayments(prev => prev.map(fix));
+                setChallans(prev => prev.map(fix));
+            }
+            setDailyLogs(prev => [{ id: uid(), date: todayISO(), note: `✏️ Machine update: ${clean.machineNo} — ${clean.party}${clean.place ? ' — ' + clean.place : ''}`, time: t }, ...prev]);
+        }
+        else {
+            setMachines(prev => [{ ...clean, status: clean.status || 'ACTIVE', id: uid() }, ...prev]);
+            setDailyLogs(prev => [{ id: uid(), date: todayISO(), note: `🆕 Nayi machine jodi: ${clean.machineNo} ${clean.model || ''} — ${clean.party}${clean.place ? ' — ' + clean.place : ''}`, time: t }, ...prev]);
+        }
+        setMachineForm(null);
+    };
     const reportStats = useDeptStats(machines, payments, challans, visits);
     // ⚡ Quick Entry: ek form se visit / service / challan / billing / collection — sab jagah ek saath update
     const quickEntry = (e) => {
@@ -597,7 +624,7 @@ function App() {
     return (React.createElement("div", { className: "h-screen w-full bg-slate-50 flex flex-col font-sans overflow-hidden" },
         React.createElement(Header, { expiringCount: expiringSoon.length, tab: tab, onBack: () => setTab('dept'), onOpenBackup: () => setShowBackup(true), onOpenAlerts: () => setShowAlerts(true) }),
         React.createElement("div", { className: "flex-1 overflow-y-auto pb-20" },
-            tab === 'dept' && (React.createElement(DeptTab, { machines: machines, payments: payments, challans: challans, visits: visits, quotations: quotations, tasks: tasks, dailyLogs: dailyLogs, holidays: holidays, onQuick: (p) => setQuick(p || {}), onOpenReport: () => setShowReport(true), goTo: goTo })),
+            tab === 'dept' && (React.createElement(DeptTab, { setPayments: setPayments, machines: machines, payments: payments, challans: challans, visits: visits, quotations: quotations, tasks: tasks, dailyLogs: dailyLogs, holidays: holidays, onQuick: (p) => setQuick(p || {}), onMachineForm: setMachineForm, onOpenReport: () => setShowReport(true), goTo: goTo })),
             tab === 'home' && (React.createElement(HomeTab, { machines: machines, expiringSoon: expiringSoon, quotations: quotations, orders: orders, payments: payments, challans: challans, visits: visits, holidays: holidays, toggleHoliday: toggleHoliday, markPartyVisited: markPartyVisited, outstanding: outstanding, thisMonthTarget: thisMonthTarget, thisMonthTargetIsAuto: thisMonthTargetIsAuto, thisMonthAchieved: thisMonthAchieved, thisMonthBilled: thisMonthBilled, setTargets: setTargets, targets: targets, thisYearTarget: thisYearTarget, currentFY: currentFY, thisYearAchieved: thisYearAchieved, thisYearBilled: thisYearBilled, setAnnualTargets: setAnnualTargets, annualTargets: annualTargets, dueTasks: dueTasks, completeTask: completeTask, dismissedToday: dismissedToday, markSuggestionDone: markSuggestionDone, goTo: goTo })),
             tab === 'machines' && React.createElement(MachinesTab, { machines: machines, setMachines: setMachines, view: machinesView, setView: setMachinesView, jumpToParty: jumpToParty, payments: payments, setPayments: setPayments, quotations: quotations, orders: orders, challans: challans, amcHistory: amcHistory, setAmcHistory: setAmcHistory, mergePartiesEverywhere: mergePartiesEverywhere }),
             tab === 'sales' && (React.createElement(SalesTab, { machines: machines, quotations: quotations, setQuotations: setQuotations, orders: orders, setOrders: setOrders, items: items, setItems: setItems, payments: payments, setPayments: setPayments, signatureImg: signatureImg, challans: challans, setChallans: setChallans, gemLetters: gemLetters, setGemLetters: setGemLetters, machineSales: machineSales, setMachineSales: setMachineSales })),
@@ -605,7 +632,13 @@ function App() {
             tab === 'log' && (React.createElement(LogTab, { dailyLogs: dailyLogs, setDailyLogs: setDailyLogs, tasks: tasks, setTasks: setTasks, completeTask: completeTask }))),
         tab !== 'dept' && (React.createElement("button", { onClick: () => setQuick({}), className: "fixed right-4 bottom-20 w-12 h-12 rounded-full bg-teal-700 text-white text-xl shadow-lg flex items-center justify-center z-30" }, "\u26A1")),
         React.createElement(BottomNav, { tab: tab, setTab: setTab, badgeCount: expiringSoon.length }),
-        quick && React.createElement(QuickEntryModal, { machines: machines, depts: buildDepts(machines), preset: quick, onSubmit: quickEntry, onClose: () => setQuick(null) }),
+        machineForm && React.createElement(MachineForm, { initial: machineForm.machine, defaults: machineForm.defaults, onSave: (d) => {
+                const dup = !machineForm.machine && machines.some(m => normKey(m.machineNo) === normKey(d.machineNo));
+                if (dup && !window.confirm(`${d.machineNo} pehle se list me hai. Phir bhi jodein?`))
+                    return;
+                saveMachineEntry(d);
+            }, onClose: () => setMachineForm(null) }),
+        quick && React.createElement(QuickEntryModal, { onNewMachine: () => { setQuick(null); setMachineForm({ defaults: {} }); }, machines: machines, depts: buildDepts(machines), preset: quick, onSubmit: quickEntry, onClose: () => setQuick(null) }),
         showReport && React.createElement(DailyReportModal, { data: { dailyLogs, payments, challans, visits, quotations, tasks, stats: reportStats }, onClose: () => setShowReport(false) }),
         showBackup && (React.createElement(BackupModal, { data: { machines, quotations, orders, payments, dailyLogs, tasks, items, targets }, setters: { setMachines, setQuotations, setOrders, setPayments, setDailyLogs, setTasks, setItems, setTargets }, signatureImg: signatureImg, setSignatureImg: setSignatureImg, onClose: () => setShowBackup(false) })),
         showAlerts && (React.createElement(AlertsModal, { expiringSoon: expiringSoon, goTo: goTo, onClose: () => setShowAlerts(false) }))));
@@ -1701,8 +1734,8 @@ function Field({ label, children }) {
         children));
 }
 const inputCls = "w-full border border-slate-300 rounded-lg px-3 py-2 text-base";
-function MachineForm({ onSave, onClose, initial, defaultParty }) {
-    const [f, setF] = useState(initial || { machineNo: '', model: '', party: defaultParty || '', contact: '', city: '', place: '', amcFrom: '', amcTo: '', status: 'ACTIVE' });
+function MachineForm({ onSave, onClose, initial, defaultParty, defaults }) {
+    const [f, setF] = useState(initial || { machineNo: '', model: '', party: defaultParty || '', contact: '', city: '', place: '', amcFrom: '', amcTo: '', status: 'ACTIVE', ...(defaults || {}) });
     const set = (k, v) => setF({ ...f, [k]: v });
     return (React.createElement(Modal, { title: initial ? 'Machine Edit Karein' : 'Nayi Machine Jodein', onClose: onClose },
         React.createElement(Field, { label: "Machine No" },
@@ -3620,9 +3653,19 @@ function PaymentEditForm({ entry, machines, onSave, onDelete, onClose }) {
     const [note, setNote] = useState(entry.note || '');
     const [billType, setBillType] = useState(entry.billType || (/amc/i.test(entry.note || '') ? 'AMC' : 'OTHER'));
     const [confirmDel, setConfirmDel] = useState(false);
+    const [machineNo, setMachineNo] = useState(entry.machineNo || '');
+    const [place, setPlace] = useState(entry.place || '');
+    const pickMachine = (m) => { setMachineNo(m.machineNo); setParty(m.party); setPlace(cleanPlace(m.place)); };
     return (React.createElement(Modal, { title: "Entry Edit Karein", onClose: onClose },
         React.createElement(Field, { label: "Party" },
             React.createElement(PartyPicker, { machines: machines, value: party, onChange: setParty })),
+        React.createElement(Field, { label: "Machine / Department badlein (PH no. ya naam se) \u2014 outstanding sahi department me jayega" },
+            React.createElement(MachineSearchPicker, { machines: machines, value: machineNo, onSelect: pickMachine })),
+        (machineNo || place) && (React.createElement("div", { className: "bg-teal-50 border border-teal-200 rounded-lg px-3 py-2 mb-3 flex items-center justify-between" },
+            React.createElement("p", { className: "text-xs font-semibold text-teal-800" },
+                machineNo,
+                place ? ' · ' + place : ''),
+            React.createElement("button", { onClick: () => { setMachineNo(''); setPlace(''); }, className: "text-[11px] text-red-600 font-semibold" }, "Hatayein"))),
         React.createElement("div", { className: "grid grid-cols-2 gap-3" },
             React.createElement(Field, { label: "Bill Amount (\u20B9)" },
                 React.createElement("input", { type: "number", className: inputCls, value: invoiceAmount, onChange: e => setInvoiceAmount(e.target.value) })),
@@ -3636,7 +3679,7 @@ function PaymentEditForm({ entry, machines, onSave, onDelete, onClose }) {
                 React.createElement("button", { onClick: () => setBillType('OTHER'), className: `flex-1 py-2 rounded-lg text-sm font-semibold border ${billType === 'OTHER' ? 'bg-teal-50 border-teal-300 text-teal-800' : 'bg-white border-slate-200 text-slate-500'}` }, "Baki (Parts/Service)"))),
         React.createElement(Field, { label: "Note" },
             React.createElement("input", { className: inputCls, value: note, onChange: e => setNote(e.target.value) })),
-        React.createElement("button", { onClick: () => onSave({ party, invoiceAmount: Number(invoiceAmount) || 0, receivedAmount: Number(receivedAmount) || 0, date, note, billType }), className: "w-full bg-teal-700 text-white font-semibold py-3 rounded-xl mt-2" }, "Save Karein"),
+        React.createElement("button", { onClick: () => onSave({ party, machineNo, place, invoiceAmount: Number(invoiceAmount) || 0, receivedAmount: Number(receivedAmount) || 0, date, note, billType }), className: "w-full bg-teal-700 text-white font-semibold py-3 rounded-xl mt-2" }, "Save Karein"),
         React.createElement("div", { className: "mt-2" }, !confirmDel ? (React.createElement("button", { onClick: () => setConfirmDel(true), className: "w-full bg-red-50 text-red-600 font-semibold py-2.5 rounded-xl text-sm" }, "Entry Delete Karein")) : (React.createElement("button", { onClick: onDelete, className: "w-full bg-red-600 text-white font-semibold py-2.5 rounded-xl text-sm" }, "Confirm Delete")))));
 }
 function BillingForm({ machines, onSave, onClose }) {
@@ -3930,7 +3973,7 @@ const QE_KINDS = [
     { id: 'billing', label: '🧾 Billing', color: 'bg-slate-800' },
     { id: 'collection', label: '💰 Collection', color: 'bg-emerald-600' },
 ];
-function QuickEntryModal({ machines, depts, preset, onSubmit, onClose }) {
+function QuickEntryModal({ onNewMachine, machines, depts, preset, onSubmit, onClose }) {
     const [kind, setKind] = useState(preset?.kind || 'visit');
     const [dept, setDept] = useState(preset?.dept || null);
     const [q, setQ] = useState('');
@@ -3964,7 +4007,8 @@ function QuickEntryModal({ machines, depts, preset, onSubmit, onClose }) {
                     d.place || 'Main',
                     " \u00B7 ",
                     d.machines.length,
-                    " machine")))))))) : (React.createElement("div", { className: "bg-teal-50 border border-teal-200 rounded-lg px-3 py-2 mb-3 flex items-center justify-between" },
+                    " machine")))))),
+            React.createElement("button", { onClick: onNewMachine, className: "text-[11px] text-teal-700 font-semibold mt-2" }, "Nahi mili? \u2795 Nayi machine / department jodein"))) : (React.createElement("div", { className: "bg-teal-50 border border-teal-200 rounded-lg px-3 py-2 mb-3 flex items-center justify-between" },
             React.createElement("div", { className: "min-w-0" },
                 React.createElement("p", { className: "text-sm font-bold text-teal-900 truncate" }, dept.party),
                 React.createElement("p", { className: "text-[11px] text-teal-700" },
@@ -4105,7 +4149,7 @@ function buildPSItems({ stats, tasks, challans, holidays }) {
     return items;
 }
 // ---------------- DEPT TAB ----------------
-function DeptTab({ machines, payments, challans, visits, quotations, tasks, dailyLogs, holidays, onQuick, onOpenReport, goTo }) {
+function DeptTab({ onMachineForm, setPayments, machines, payments, challans, visits, quotations, tasks, dailyLogs, holidays, onQuick, onOpenReport, goTo }) {
     const stats = useDeptStats(machines, payments, challans, visits);
     const [search, setSearch] = useState('');
     const [sort, setSort] = useState('outstanding');
@@ -4131,6 +4175,7 @@ function DeptTab({ machines, payments, challans, visits, quotations, tasks, dail
         React.createElement("div", { className: "flex gap-2" },
             React.createElement("button", { onClick: () => onQuick({}), className: "flex-1 bg-teal-700 text-white font-semibold py-3 rounded-xl text-sm" }, "\u26A1 Quick Entry"),
             React.createElement("button", { onClick: onOpenReport, className: "flex-1 bg-white border border-teal-300 text-teal-800 font-semibold py-3 rounded-xl text-sm" }, "\uD83D\uDCCB Aaj ka Report")),
+        React.createElement("button", { onClick: () => onMachineForm({ defaults: {} }), className: "w-full bg-white border border-slate-300 text-slate-700 font-semibold py-2.5 rounded-xl text-sm" }, "\u2795 Nayi Machine / Department jodein"),
         React.createElement(Card, null,
             React.createElement("div", { className: "flex items-center justify-between mb-2" },
                 React.createElement("p", { className: "text-sm font-bold text-slate-800" }, "\uD83E\uDD16 PS \u2014 Aaj ka plan"),
@@ -4169,11 +4214,14 @@ function DeptTab({ machines, payments, challans, visits, quotations, tasks, dail
                 "Aur dikhayein (",
                 list.length - limit,
                 ")")),
-        openDept && (React.createElement(DeptDetailModal, { dept: openDept, payments: payments, challans: challans, visits: visits, quotations: quotations, dailyLogs: dailyLogs, stats: stats, onQuick: (kind) => { const d = openDept; setOpen(null); onQuick({ kind, dept: d }); }, onClose: () => setOpen(null), goTo: goTo }))));
+        openDept && (React.createElement(DeptDetailModal, { onMachineForm: (v) => { setOpen(null); onMachineForm(v); }, dept: openDept, setPayments: setPayments, payments: payments, challans: challans, visits: visits, quotations: quotations, dailyLogs: dailyLogs, stats: stats, onQuick: (kind) => { const d = openDept; setOpen(null); onQuick({ kind, dept: d }); }, onClose: () => setOpen(null), goTo: goTo }))));
 }
-function DeptDetailModal({ dept, payments, challans, visits, quotations, dailyLogs, stats, onQuick, onClose, goTo }) {
+function DeptDetailModal({ onMachineForm, dept, setPayments, payments, challans, visits, quotations, dailyLogs, stats, onQuick, onClose, goTo }) {
     const belongs = (rec) => stats.resolveKey(rec) === dept.key;
     const pays = payments.filter(belongs).slice(0, 5);
+    // Is party ki wo entries jo kisi department se juddi nahi (party ke kai department hain) — ek tap me yahan jodein
+    const loose = payments.filter(p => normKey(p.party) === normKey(dept.party) && stats.resolveKey(p) === null && (Number(p.invoiceAmount || 0) - Number(p.receivedAmount || 0)) !== 0);
+    const attach = (id) => setPayments(prev => prev.map(p => p.id === id ? { ...p, place: dept.place } : p));
     const chs = challans.filter(belongs).slice(0, 5);
     const vis = visits.filter(v => normKey(v.party) === normKey(dept.party) && (!v.place || normKey(v.place) === normKey(dept.place))).slice(0, 5);
     const quotes = quotations.filter(q => normKey(q.party) === normKey(dept.party) && (!q.department || normKey(q.department) === normKey(dept.place))).slice(0, 4);
@@ -4190,10 +4238,21 @@ function DeptDetailModal({ dept, payments, challans, visits, quotations, dailyLo
                 React.createElement("p", { className: "text-[10px] text-emerald-600" }, "Collected"),
                 React.createElement("p", { className: "text-sm font-bold text-emerald-700" }, fmtINR(dept.collected)))),
         React.createElement("div", { className: "flex flex-wrap gap-1.5 mb-3" }, QE_KINDS.map(k => (React.createElement("button", { key: k.id, onClick: () => onQuick(k.id), className: `px-3 py-1.5 rounded-full text-xs font-semibold text-white ${k.color}` }, k.label)))),
-        React.createElement("p", { className: "text-xs font-bold text-slate-700 mb-1" },
-            "Machines (",
-            dept.machines.length,
-            ")"),
+        loose.length > 0 && (React.createElement("div", { className: "bg-amber-50 border border-amber-200 rounded-lg p-2 mb-3" },
+            React.createElement("p", { className: "text-xs font-bold text-amber-800 mb-1" }, "\u26A0 Is party ki entries jo kisi department se juddi nahi"),
+            loose.slice(0, 8).map(p => (React.createElement("div", { key: p.id, className: "flex items-center justify-between gap-2 text-[11px] text-slate-700 py-1" },
+                React.createElement("span", null,
+                    formatDateDMY(p.date),
+                    " \u00B7 baaki ",
+                    fmtINR(Number(p.invoiceAmount || 0) - Number(p.receivedAmount || 0)),
+                    p.note ? ' · ' + String(p.note).slice(0, 24) : ''),
+                React.createElement("button", { onClick: () => attach(p.id), className: "bg-teal-700 text-white font-semibold px-2 py-1 rounded shrink-0" }, "Yahan jodein")))))),
+        React.createElement("div", { className: "flex items-center justify-between mb-1" },
+            React.createElement("p", { className: "text-xs font-bold text-slate-700" },
+                "Machines (",
+                dept.machines.length,
+                ")"),
+            React.createElement("button", { onClick: () => onMachineForm({ defaults: { party: dept.party, place: dept.place, city: (dept.machines[0] && dept.machines[0].city) || '', contact: (dept.machines[0] && dept.machines[0].contact) || '' } }), className: "text-[11px] font-semibold text-teal-700" }, "\u2795 Nayi machine")),
         React.createElement("div", { className: "space-y-1 mb-3" },
             dept.machines.slice(0, 12).map(m => {
                 const days = daysUntil(m.amcTo);
@@ -4204,7 +4263,9 @@ function DeptDetailModal({ dept, payments, challans, visits, quotations, dailyLo
                         React.createElement("span", { className: "font-normal text-slate-500" },
                             "\u00B7 ",
                             m.model)),
-                    React.createElement("span", { className: days !== null && days < 0 ? 'text-red-600' : 'text-slate-500' }, days === null ? '—' : days < 0 ? 'AMC khatam' : days + ' din')));
+                    React.createElement("span", { className: "flex items-center gap-2" },
+                        React.createElement("span", { className: days !== null && days < 0 ? 'text-red-600' : 'text-slate-500' }, days === null ? '—' : days < 0 ? 'AMC khatam' : days + ' din'),
+                        React.createElement("button", { onClick: (ev) => { ev.stopPropagation(); onMachineForm({ machine: m }); }, className: "text-teal-700 font-semibold" }, "\u270F\uFE0F Edit"))));
             }),
             dept.machines.length > 12 && React.createElement("p", { className: "text-[11px] text-slate-400 px-1" },
                 "+",
