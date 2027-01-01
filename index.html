@@ -4278,12 +4278,47 @@ function buildPSItems({ stats, tasks, challans, holidays }) {
     return items;
 }
 // ---------------- DEPT TAB (simple: ek party = ek card) ----------------
+// ---------------- BILL CHADHA DO (paisa mila par bill nahi chadha) ----------------
+function NoBillModal({ list, setPayments, onClose }) {
+    const [sel, setSel] = useState(() => Object.fromEntries(list.map(d => [d.key, true])));
+    const chosen = list.filter(d => sel[d.key]);
+    const total = chosen.reduce((n, d) => n + d.advance, 0);
+    const go = () => {
+        const date = todayISO();
+        const rows = chosen.map(d => ({
+            id: uid(), party: d.party, place: '',
+            machineNo: d.machines.length === 1 ? d.machines[0].machineNo : '',
+            invoiceAmount: Math.round(d.advance * 100) / 100, receivedAmount: 0, date,
+            note: 'Bill chadhaya (paisa pehle mil chuka tha)', billType: 'OTHER',
+        }));
+        setPayments(prev => [...rows, ...prev]);
+        onClose();
+    };
+    return (React.createElement("div", { className: "fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center" },
+        React.createElement("div", { className: "bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col" },
+            React.createElement("div", { className: "p-4 border-b border-slate-200 flex items-center justify-between" },
+                React.createElement("p", { className: "text-base font-bold text-slate-900" }, "\uD83E\uDDFE Bill chadha do"),
+                React.createElement("button", { onClick: onClose, className: "text-slate-900 text-lg px-2" }, "\u2715")),
+            React.createElement("div", { className: "p-4 overflow-y-auto space-y-2" },
+                React.createElement("p", { className: "text-sm text-slate-900" }, "Inka paisa mil chuka hai. Tick wali party me utna hi ka bill chadh jayega, aur outstanding 0 ho jayega."),
+                list.map(d => (React.createElement("label", { key: d.key, className: "flex items-center gap-2 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2" },
+                    React.createElement("input", { type: "checkbox", checked: !!sel[d.key], onChange: e => setSel({ ...sel, [d.key]: e.target.checked }) }),
+                    React.createElement("span", { className: "flex-1 text-sm font-semibold text-slate-900" }, d.party),
+                    React.createElement("span", { className: "text-sm font-bold text-amber-900" }, fmtINR(d.advance)))))),
+            React.createElement("div", { className: "p-4 border-t border-slate-200" },
+                React.createElement("button", { onClick: go, disabled: chosen.length === 0, className: "w-full bg-teal-700 text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40" },
+                    chosen.length,
+                    " party ka bill chadha do (",
+                    fmtINR(total),
+                    ")")))));
+}
 function DeptTab({ onInstantVisit, dailyReportDone, mergePartiesEverywhere, onMachineForm, setPayments, machines, payments, challans, visits, quotations, tasks, dailyLogs, holidays, onQuick, onOpenReport, goTo }) {
     const stats = useDeptStats(machines, payments, challans, visits);
     const [search, setSearch] = useState('');
     const [sort, setSort] = useState('outstanding');
     const [open, setOpen] = useState(null);
     const [showMerge, setShowMerge] = useState(false);
+    const [showNoBill, setShowNoBill] = useState(false);
     const [seenReport, setSeenReport] = useState(() => { try {
         return localStorage.getItem('argus-report-seen') === todayISO();
     }
@@ -4314,6 +4349,13 @@ function DeptTab({ onInstantVisit, dailyReportDone, mergePartiesEverywhere, onMa
                 localStorage.setItem('argus-report-seen', todayISO());
             }
             catch (e) { /* ignore */ } setSeenReport(true); onOpenReport(); }, className: "w-full text-left bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-2.5 text-sm font-bold text-emerald-900" }, "\uD83D\uDCCB Aaj ka report taiyar hai \u2014 dekhein aur bhej dein")),
+        stats.list.some(d => d.advance > 0) && !search && (React.createElement("button", { onClick: () => setShowNoBill(true), className: "w-full text-left bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5 text-sm font-bold text-amber-900" },
+            "\uD83E\uDDFE ",
+            stats.list.filter(d => d.advance > 0).length,
+            " party ka paisa mila par bill nahi chadha (",
+            fmtINR(stats.list.reduce((n, d) => n + (d.advance || 0), 0)),
+            ") \u2014 tap karke bill chadha dein")),
+        showNoBill && React.createElement(NoBillModal, { list: stats.list.filter(d => d.advance > 0).sort((a, b) => b.advance - a.advance), setPayments: setPayments, onClose: () => setShowNoBill(false) }),
         ps.length > 0 && !search && (React.createElement("div", { className: "bg-white border border-slate-200 rounded-xl p-3" },
             React.createElement("p", { className: "text-sm font-bold text-slate-900 mb-1.5" }, "\uD83E\uDD16 Aaj ka plan"),
             React.createElement("div", { className: "space-y-1" }, ps.map((it, i) => (React.createElement("button", { key: i, onClick: () => it.dept && setOpen(it.dept.key), className: "w-full text-left flex items-start gap-2 text-sm text-slate-900 py-1" },
